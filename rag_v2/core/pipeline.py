@@ -1,6 +1,11 @@
 from typing import Dict, List, Optional
 from .retriever import retrieve
 from .generator import generate_answer
+from .catalog import (
+    format_catalog_as_context,
+    get_corpus_catalog,
+    is_catalog_or_structure_query,
+)
 from .config import DEFAULT_LLM_MODEL
 
 class RAGPipeline:
@@ -16,6 +21,28 @@ class RAGPipeline:
             return self._cache[cache_key]
         
         self._stats["total_queries"] += 1
+
+        if is_catalog_or_structure_query(question):
+            catalog = get_corpus_catalog()
+            catalog_text = format_catalog_as_context(catalog)
+            answer = generate_answer(question, [], self.model, catalog_context=catalog_text)
+            sources = [
+                {
+                    "document": f"Catálogo da Base ({catalog['collection']})",
+                    "page": 1,
+                    "chunk": 0,
+                    "score": 1.0,
+                    "text": catalog_text,
+                }
+            ]
+            result = {
+                "answer": answer,
+                "sources": sources,
+                "contexts_used": catalog.get("total_documents", 0),
+                "model": self.model,
+            }
+            self._cache[cache_key] = result
+            return result
         
         results = retrieve(question, top_k=top_k, threshold=threshold)
         answer = generate_answer(question, results, self.model)

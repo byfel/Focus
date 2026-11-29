@@ -13,6 +13,7 @@ from .config import (
     DATA_ROOT
 )
 from .embeddings import get_embedding
+from .catalog import get_all_document_names
 
 _qdrant_client = None
 
@@ -105,23 +106,7 @@ def get_corpus_keywords() -> Set[str]:
 
     keywords = set()
     try:
-        # 1. Tenta carregar do chunks.json se disponível
-        chunks_path = os.path.join(DATA_ROOT, "database", "chunks.json")
-        docs = set()
-        if os.path.exists(chunks_path):
-            with open(chunks_path, "r", encoding="utf-8") as f:
-                chunks = json.load(f)
-            docs = {c.get("document", "") for c in chunks if c.get("document")}
-        else:
-            # 2. Tenta obter do Qdrant fazendo scroll de payloads
-            client = get_qdrant_client()
-            records, _ = client.scroll(
-                collection_name=QDRANT_COLLECTION,
-                limit=1000,
-                with_payload=["document"],
-                with_vectors=False
-            )
-            docs = {r.payload.get("document", "") for r in records if r.payload and r.payload.get("document")}
+        docs = get_all_document_names()
 
         stopwords_doc = {
             "manual", "guia", "guide", "livro", "book", "apostila", "pdf", "txt", "doc",

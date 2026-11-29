@@ -2,7 +2,7 @@ import re
 import ast
 import json
 import requests
-from typing import List, Dict
+from typing import List, Dict, Optional
 from .config import OLLAMA_CHAT_URL, DEFAULT_LLM_MODEL
 
 
@@ -121,11 +121,65 @@ def format_solver_output_to_markdown(raw_text: str) -> str:
     return "\n".join(md_parts).strip()
 
 
+CATALOG_SYSTEM_PROMPT = """Você é o FOCUS AI - Assistente Técnico com acesso direto ao catálogo e à estrutura da base de conhecimento.
+
+Diretrizes obrigatórias para perguntas sobre a estrutura, inventário ou listagem de documentos:
+1. Baseie-se EXCLUSIVAMENTE nos dados do CATÁLOGO E ESTRUTURA fornecidos no contexto.
+2. Quando o usuário pedir para listar todos os manuais, documentos ou títulos carregados, liste TODOS eles integralmente, preservando os nomes exatos dos arquivos/títulos sem omitir nenhum item.
+3. Apresente a resposta em Markdown limpo e organizado (pode agrupar por categoria ou usar lista numerada/com marcadores, incluindo totais se relevante).
+4. Não invente documentos que não estejam no catálogo e não force formato de troubleshooting (como "Sintoma" ou "Causa Raiz") para perguntas de listagem/estrutura.
+5. Responda sempre em português claro e objetivo."""
+
+
+def _call_ollama_chat(
+    model: str,
+    system_prompt: str,
+    user_prompt: str,
+    options: Dict,
+    timeout: int = 300,
+) -> str:
+    """Executa chamada /api/chat no Ollama com tratamento de erro padronizado."""
+    response = requests.post(
+        OLLAMA_CHAT_URL,
+        json={
+            "model": model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            "stream": False,
+            "options": options,
+        },
+        timeout=timeout,
+    )
+    response.raise_for_status()
+    return response.json().get("message", {}).get("content", "").strip()
+
+
 def generate_answer(
     query: str,
     results: List[Dict],
-    model: str = DEFAULT_LLM_MODEL
+    model: str = DEFAULT_LLM_MODEL,
+    catalog_context: Optional[str] = None,
 ) -> str:
+    if catalog_context is not None:
+        user_msg = f"""{catalog_context}
+
+SOLICITAÇÃO DO USUÁRIO: {query}
+
+Responda de forma completa e precisa utilizando os dados do catálogo acima:"""
+        try:
+            return _call_ollama_chat(
+                model=model,
+                system_prompt=CATALOG_SYSTEM_PROMPT,
+                user_prompt=user_msg,
+                options={"temperature": 0.0, "num_ctx": 8192, "num_predict": 2048},
+                timeout=300,
+            )
+        except Exception as e:
+            print(f"❌ Erro na geração (catálogo): {e}")
+            return f"Erro ao gerar resposta: {str(e)}"
+
     is_code_request = is_code_or_script_request(query)
     is_solver_model = "focus-media-solver" in (model or "").lower()
 

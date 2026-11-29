@@ -6,6 +6,11 @@ from .catalog import (
     get_corpus_catalog,
     is_catalog_or_structure_query,
 )
+from .self_structure import (
+    format_structure_as_context,
+    get_application_structure,
+    is_self_structure_query,
+)
 from .config import DEFAULT_LLM_MODEL
 
 class RAGPipeline:
@@ -21,6 +26,30 @@ class RAGPipeline:
             return self._cache[cache_key]
         
         self._stats["total_queries"] += 1
+
+        if is_self_structure_query(question):
+            structure = get_application_structure()
+            structure_text = format_structure_as_context(structure, active_model=self.model)
+            answer = generate_answer(
+                question, [], self.model, structure_context=structure_text
+            )
+            sources = [
+                {
+                    "document": "Arquitetura da Aplicação (FOCUS AI v2)",
+                    "page": 1,
+                    "chunk": 0,
+                    "score": 1.0,
+                    "text": structure_text,
+                }
+            ]
+            result = {
+                "answer": answer,
+                "sources": sources,
+                "contexts_used": len(structure.get("components", [])),
+                "model": self.model,
+            }
+            self._cache[cache_key] = result
+            return result
 
         if is_catalog_or_structure_query(question):
             catalog = get_corpus_catalog()

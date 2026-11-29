@@ -58,9 +58,9 @@ def is_catalog_or_structure_query(query: str) -> bool:
 
     q = query.strip().lower()
 
-    # Padrões diretos sobre estrutura / inventário / base carregada
+    # Padrões diretos sobre inventário de manuais / base carregada
     structure_phrases = [
-        r"\bestrutura\s+(da\s+base|d[ao]\s+aplica[çc][ãa]o|d[eo]\s+sistema|de\s+documentos|de\s+manuais|de\s+pastas|dos\s+arquivos)\b",
+        r"\bestrutura\s+(da\s+base|de\s+documentos|de\s+manuais)\b",
         r"\bbase\s+de\s+conhecimento\b",
         r"\bcat[áa]logo\b",
         r"\bo\s+que\s+(tem|existe|h[áa]|est[áa])\s+(carregado|indexado|dispon[íi]vel|na\s+base)\b",

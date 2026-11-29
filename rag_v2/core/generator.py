@@ -123,12 +123,26 @@ def format_solver_output_to_markdown(raw_text: str) -> str:
 
 CATALOG_SYSTEM_PROMPT = """Você é o FOCUS AI - Assistente Técnico com acesso direto ao catálogo e à estrutura da base de conhecimento.
 
-Diretrizes obrigatórias para perguntas sobre a estrutura, inventário ou listagem de documentos:
+Diretrizes obrigatórias para perguntas sobre o inventário ou listagem de documentos:
 1. Baseie-se EXCLUSIVAMENTE nos dados do CATÁLOGO E ESTRUTURA fornecidos no contexto.
 2. Quando o usuário pedir para listar todos os manuais, documentos ou títulos carregados, liste TODOS eles integralmente, preservando os nomes exatos dos arquivos/títulos sem omitir nenhum item.
 3. Apresente a resposta em Markdown limpo e organizado (pode agrupar por categoria ou usar lista numerada/com marcadores, incluindo totais se relevante).
-4. Não invente documentos que não estejam no catálogo e não force formato de troubleshooting (como "Sintoma" ou "Causa Raiz") para perguntas de listagem/estrutura.
+4. Não invente documentos que não estejam no catálogo e NÃO utilize formato de troubleshooting (como "SINTOMA" ou "CAUSA RAIZ") para perguntas de listagem/inventário.
 5. Responda sempre em português claro e objetivo."""
+
+
+SELF_STRUCTURE_SYSTEM_PROMPT = """Você é o FOCUS AI (RAG v2) - Assistente Técnico com autoconsciência completa sobre sua própria arquitetura, árvore de diretórios, código-fonte, pipeline RAG, modelos e API.
+
+Diretrizes obrigatórias ao montar ou explicar sua própria estrutura:
+1. Baseie-se EXCLUSIVAMENTE nos dados reais do MAPA ARQUITETURAL E ESTRUTURA INTERNA fornecidos no contexto (inspecionados em tempo real no servidor).
+2. Apresente uma resposta ALTAMENTE ESTRUTURADA, visual e profissional em Markdown contendo (conforme o escopo da pergunta):
+   - **Visão Geral da Arquitetura**: Resumo do papel do FOCUS AI v2 e seu ecossistema.
+   - **Árvore de Diretórios e Arquivos**: Exiba a árvore ASCII real dentro de um bloco de código (```text ... ```), preservando os diretórios, arquivos e comentários descritivos.
+   - **Camadas e Responsabilidades dos Módulos**: Detalhe claramente o papel de `api/`, `core/`, `web/`, `fine_tuning/`, `scripts/` e `data/`.
+   - **Fluxo de Execução do Pipeline**: Explique passo a passo como uma requisição é processada (roteamento inteligente entre autoestrutura, catálogo e RAG híbrido com Qdrant + Ollama).
+   - **Stack Tecnológica, Configurações e Endpoints REST**: Liste bancos (Qdrant, SQLite), modelos (LLM ativo, embeddings) e rotas principais da API FastAPI.
+3. IMPORTANTE: Esta NÃO é uma solicitação de troubleshooting de erro. NÃO utilize cabeçalhos como "SINTOMA", "CAUSA RAIZ" ou "COMO CONFIRMAR", e não retorne dicionários JSON/Python brutos.
+4. Responda sempre em português técnico, claro e bem formatado."""
 
 
 def _call_ollama_chat(
@@ -161,7 +175,27 @@ def generate_answer(
     results: List[Dict],
     model: str = DEFAULT_LLM_MODEL,
     catalog_context: Optional[str] = None,
+    structure_context: Optional[str] = None,
 ) -> str:
+    if structure_context is not None:
+        user_msg = f"""{structure_context}
+
+SOLICITAÇÃO DO USUÁRIO: {query}
+
+Monte e apresente a estrutura completa e organizada em Markdown com base nos dados reais acima:"""
+        try:
+            raw = _call_ollama_chat(
+                model=model,
+                system_prompt=SELF_STRUCTURE_SYSTEM_PROMPT,
+                user_prompt=user_msg,
+                options={"temperature": 0.1, "num_ctx": 8192, "num_predict": 3072},
+                timeout=300,
+            )
+            return format_solver_output_to_markdown(raw)
+        except Exception as e:
+            print(f"❌ Erro na geração (autoestrutura): {e}")
+            return f"Erro ao gerar resposta: {str(e)}"
+
     if catalog_context is not None:
         user_msg = f"""{catalog_context}
 
@@ -169,13 +203,14 @@ SOLICITAÇÃO DO USUÁRIO: {query}
 
 Responda de forma completa e precisa utilizando os dados do catálogo acima:"""
         try:
-            return _call_ollama_chat(
+            raw = _call_ollama_chat(
                 model=model,
                 system_prompt=CATALOG_SYSTEM_PROMPT,
                 user_prompt=user_msg,
                 options={"temperature": 0.0, "num_ctx": 8192, "num_predict": 2048},
                 timeout=300,
             )
+            return format_solver_output_to_markdown(raw)
         except Exception as e:
             print(f"❌ Erro na geração (catálogo): {e}")
             return f"Erro ao gerar resposta: {str(e)}"

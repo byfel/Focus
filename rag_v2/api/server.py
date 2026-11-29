@@ -21,6 +21,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from core.pipeline import ask
 from core.catalog import get_corpus_catalog
+from core.self_structure import get_application_structure
 from core.config import (
     DEFAULT_LLM_MODEL,
     SUPPORTED_MODELS,
@@ -181,6 +182,14 @@ def documents_endpoint(request: Request, refresh: bool = False):
     if not username:
         raise HTTPException(status_code=401, detail="Não autenticado.")
     return get_corpus_catalog(force_refresh=refresh)
+
+
+@app.get("/structure")
+def structure_endpoint(request: Request, refresh: bool = False):
+    username = _get_authenticated_user(request)
+    if not username:
+        raise HTTPException(status_code=401, detail="Não autenticado.")
+    return get_application_structure(force_refresh=refresh)
 
 
 @app.post("/ask")
